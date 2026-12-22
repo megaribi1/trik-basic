@@ -1,0 +1,17 @@
+*.o
+*.lst
+*.lbl
+*.map
+*.prg
+*.exe
+*.d64
+/select/select
+/tests/emu
+/tests/pic/
+/tests/pint*.txt
+/tests/*.out
+/tests/mto.txt
+/tests/roms/
+__pycache__/
+manual.html
+manual.pdf
