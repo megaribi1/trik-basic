@@ -50,6 +50,8 @@ cl65 -t c64 -O -o select/select.prg select/select.c
 gcc -O2 -o select/select select/select.c
 ```
 
+To build a smaller version, add `-D MODEL=3` to the ca65 line. It uses the table in `model3.inc`, with 57 commands in less than 4 KB. You can write your own model files in the same way.
+
 After every change of `trik.s`, run `python select/makeblocks.py` before you compile `select.c`. It creates `blocks.h`, the prepared copy of the code. `python select/testselect.py select/select` compares the result with the assembler for 407 selections.
 
 ## Status

@@ -14,6 +14,15 @@ TRIK BASIC is the successor of SEMBERIA and follows the same idea: "if only I ha
 - **Every command is optional.** If you build TRIK BASIC yourself, you can leave out what you do not need and get the memory back.
 - **It is small.** The complete version has 78 commands and functions, takes less than 6 KB, and leaves 33023 bytes for BASIC.
 
+### Why it is called TRIK
+
+"Trik" means "trick" in Bosnian. The name refers to the small trick that joins a BASIC program with the extended interpreter in one file: TRIK BASIC sits at the place where BASIC programs normally begin, and it moves the beginning of your program behind itself. It also refers to the possibility of fitting a very useful set of commands into very little memory:
+
+- About 3 KB (2920 bytes) is enough for 24 commands: AT, BOR, BSAVE, CDEF, DO, DEND, GPRINT, JPOS, KIF, LINPUT, LINT, OVAL, PINT, PON, SCLOSE, SCLR, SDEF, SPOS, TINT, TWAIT, VM, WFORM, WFREQ and WSTOP. They cover graphics, sprites, sound, the joystick and the keyboard.
+- Less than 4 KB (3944 bytes) is enough for 57 commands and functions. This selection is in the file model3.inc, which comes with the source code.
+
+The chapter "Building your own version" explains how to choose commands.
+
 ### Why the names look strange
 
 Commodore BASIC stores each keyword as a one-byte token. A new keyword would normally need additional code to convert it to a token, and more code to show it in LIST. TRIK BASIC avoids both. Almost every new name is one letter followed by a keyword that BASIC already knows, so the existing ROM routines do all the work.
@@ -58,6 +67,18 @@ It draws a filled white circle on a blue background, waits three seconds, and re
 | Only the BASIC program | `SAVE "NAME",8` | Start TRIK BASIC first, then `LOAD "NAME",8` |
 
 Use the first form while you are working, because the program can still be changed after loading. Use device 1 instead of 8 for tape.
+
+### Saving without BSAVE
+
+If you left out BSAVE when choosing commands, you can still save your program together with TRIK BASIC. Type this in direct mode, in one line:
+
+```
+POKE 44,8:SAVE "PROGRAM",8:RUN
+```
+
+POKE moves the beginning of BASIC back to 2049, where TRIK BASIC starts, so the ordinary SAVE saves both. RUN starts TRIK BASIC again and returns the right beginning, and then your program starts too. The file is the same as with BSAVE: use `LOAD "PROGRAM",8` and `RUN`.
+
+If SAVE stops with an error, RUN is not executed. Type RUN yourself before you do anything else. Do not list or change the program while address 44 contains 8.
 
 ### Rules for writing programs
 
@@ -164,6 +185,39 @@ Defines the shape of the character with screen code c. The numbers n1 to n8 are 
 
 The letter K (screen code 11) becomes a little man who walks across the screen.
 
+To design your own character, draw it on 8x8 squares and write each row as a binary number: 1 is a pixel in the text color, and 0 is the background. The eight positions are worth 128, 64, 32, 16, 8, 4, 2 and 1. Add the values of the positions with 1. These are the rows of the little man:
+
+| Row | Binary | Calculation | Number |
+|---|---|---|---|
+| n1 | `00011100` | 16+8+4 | 28 |
+| n2 | `00011100` | 16+8+4 | 28 |
+| n3 | `00001000` | 8 | 8 |
+| n4 | `01111111` | 64+32+16+8+4+2+1 | 127 |
+| n5 | `00011100` | 16+8+4 | 28 |
+| n6 | `00011100` | 16+8+4 | 28 |
+| n7 | `00010100` | 16+4 | 20 |
+| n8 | `00110110` | 32+16+4+2 | 54 |
+
+The computer can also do the calculation, so that the picture stays visible in the program:
+
+```basic
+10 VM 1:SCLR
+20 FOR I=0 TO 7:READ A$:N(I)=0
+30 FOR J=1 TO 8:N(I)=2*N(I)-(MID$(A$,J,1)="1"):NEXT J,I
+40 CDEF 11,N(0),N(1),N(2),N(3),N(4),N(5),N(6),N(7)
+50 AT 19,10:PRINT "K":TWAIT 3:VM 0
+60 DATA 00011100
+61 DATA 00011100
+62 DATA 00001000
+63 DATA 01111111
+64 DATA 00011100
+65 DATA 00011100
+66 DATA 00010100
+67 DATA 00110110
+```
+
+This is slower than ready numbers, so add `PRINT N(I)` while you design, and use the printed numbers in the final program. Sprites are described in the same way, with three numbers in each of 21 rows.
+
 ## Text screen
 
 ### AT x,y
@@ -234,6 +288,19 @@ One byte is needed for each character. This example opens a window over the text
 40 AT 14,8:PRINT "PLEASE WAIT":TWAIT 2
 50 WINPUT 10,5,29,12,1,49152
 ```
+
+WINPUT can also use the RAM under the BASIC ROM, from 40960 to 49151. It takes no BASIC memory, and there is enough space for eight full screens of characters, or four with their colors. This example saves the whole screen with its colors, and brings it back:
+
+```basic
+10 PRINT CHR$(147):FOR I=1 TO 200:PRINT "TEXT ";:NEXT
+20 WINPUT 0,0,39,24,0,47152:WINPUT 0,0,39,24,2,48152
+30 PRINT CHR$(147);"ANOTHER SCREEN":TWAIT 2
+40 WINPUT 0,0,39,24,1,47152:WINPUT 0,0,39,24,3,48152
+```
+
+**Warning:** ZLET uses the same memory. Element n takes five bytes from address 40960+5×n. ZLET fills the memory from the bottom, so put the pictures at the top. The example takes the last 2000 bytes, and elements 0 to 1237 are still safe. WINPUT does not check this, and a picture written over the array destroys the numbers without any message.
+
+PEEK cannot see this memory, because it reads the BASIC ROM. BSAVE does not save it.
 
 ### FINT n
 
@@ -371,7 +438,36 @@ Reads the joystick in port 2 (n=0) or in port 1 (n=1). The result is the sum of:
 
 ### KIF(n)
 
-Gives -1 while the key with code n is pressed, otherwise 0. It can recognize several keys pressed together. The codes are the same as in PEEK(197), for example: 60 space, 10 A, 18 D, 9 W, 13 S, 1 RETURN.
+Gives -1 while the key with code n is pressed, otherwise 0. It can recognize several keys pressed together. These are the codes of all keys:
+
+| Key | n | Key | n | Key | n | Key | n |
+|---|---|---|---|---|---|---|---|
+| A | 10 | Q | 62 | 6 | 19 | : | 45 |
+| B | 28 | R | 17 | 7 | 24 | @ | 46 |
+| C | 20 | S | 13 | 8 | 27 | , | 47 |
+| D | 18 | T | 22 | 9 | 32 | £ | 48 |
+| E | 14 | U | 30 | INST/DEL | 0 | * | 49 |
+| F | 21 | V | 31 | RETURN | 1 | ; | 50 |
+| G | 26 | W | 9 | CRSR left/right | 2 | CLR/HOME | 51 |
+| H | 29 | X | 23 | F7/F8 | 3 | Right SHIFT | 52 |
+| I | 33 | Y | 25 | F1/F2 | 4 | = | 53 |
+| J | 34 | Z | 12 | F3/F4 | 5 | ↑ (arrow up) | 54 |
+| K | 37 | 0 | 35 | F5/F6 | 6 | / | 55 |
+| L | 42 | 1 | 56 | CRSR up/down | 7 | ← (arrow left) | 57 |
+| M | 36 | 2 | 59 | Left SHIFT | 15 | Commodore | 58 |
+| N | 39 | 3 | 8 | + | 40 | SPACE | 60 |
+| O | 38 | 4 | 11 | - | 43 | CTRL | 61 |
+| P | 41 | 5 | 16 | . | 44 | RUN/STOP | 63 |
+
+The codes are the same as in PEEK(197), but KIF also recognizes SHIFT, CTRL and the Commodore key. SHIFT LOCK is the same as left SHIFT. The RESTORE key cannot be read, and RUN/STOP still stops the program.
+
+```
+10 IF KIF(10) THEN PRINT "A"
+20 IF KIF(15) OR KIF(52) THEN PRINT "SHIFT"
+30 IF NOT KIF(60) THEN 10
+```
+
+The program ends when you press the space bar.
 
 ### LINPUT v$
 
@@ -583,6 +679,27 @@ Executes the text in x$ as if it were typed on the keyboard, and then continues 
 
 The program continues from line n even if the command causes an error, but the message is printed. Use RGOTO before KCMD to catch the error instead. BASIC also prints READY. after each command.
 
+KCMD ends all active FOR loops and subroutines, so do not use it between FOR and NEXT, or before RETURN. An empty x$ does not have this effect.
+
+**Warning:** if the command changes the program, BASIC deletes all variables. This happens when the text begins with a line number, and also with DLET. Save the values you still need with POKE or ZLET before KCMD, and read them back later:
+
+```basic
+10 A=5:POKE 828,A:ZLET 0,A/8
+20 KCMD 30,"60 DEF FNF(X)=X*X+1"
+30 PRINT "A IS";A
+40 A=PEEK(828):B=ZVAL(0):PRINT "A IS";A;"B IS";B
+60 REM THIS LINE WILL BE REPLACED
+70 PRINT FNF(A)
+```
+
+```output
+A IS 0
+A IS 5 B IS .625
+ 26
+```
+
+POKE is enough for whole numbers from 0 to 255, and addresses 828 to 1019 are free if you do not use tape or sprites in mode 0. ZLET can store any number. Commands that only calculate or print, such as `Y=SIN(X)`, keep the variables.
+
 ## Strings and mathematics
 
 ### APOS(c$,x$)
@@ -776,6 +893,41 @@ UCMD!
 
 After this, each `UCMD!` changes the border color.
 
+### Keeping data with ANEW
+
+Programs with many sprites usually READ their shapes from DATA lines. This is slow, and the shapes take memory twice. With ANEW the shapes can stay in memory before the BASIC program, and they are loaded together with it.
+
+If you already have a program, save it with the ordinary SAVE, because ANEW erases it. Then reserve the memory, and fill it with a short program that you need only once:
+
+```basic
+ANEW 8448,43847
+10 FOR I=8192 TO 8254:READ A:POKE I,A:NEXT
+20 DATA 0,255,0,3,255,192,15,255,240,31,255,248,63,255,252,63
+30 DATA 255,252,127,255,254,127,255,254,255,255,255,255,255,255,255,255
+40 DATA 255,255,255,255,255,255,255,127,255,254,127,255,254,63,255,252
+50 DATA 63,255,252,31,255,248,15,255,240,3,255,192,0,255,0
+RUN
+```
+
+BASIC now begins at 8448, and the memory from 8192 to 8447 has space for four sprites. The address 43847 means that you do not need your own UCMD. If the data are already on disk, use BLOAD instead of this program, for example `BLOAD "SPRITES",8,8192`.
+
+Now type NEW, or LOAD the program saved before. The data stay in memory. The program uses them immediately, without READ:
+
+```basic
+NEW
+10 SDEF 0,8192,7,0
+20 FOR X=24 TO 320 STEP 2:SPOS 0,X,120,1:NEXT
+30 SPOS 0,0,0,0
+RUN
+BSAVE "BALL",8
+```
+
+BSAVE, ASAVE and the method from "Saving without BSAVE" save the data too. The ordinary SAVE saves only the BASIC program.
+
+- In mode 0 sprites can be anywhere from 8192 to 16383, but not from 4096 to 8191, because there the video chip sees the character ROM.
+- In modes 1 to 5 the video chip cannot see this memory. Copy the shapes first, which is still much faster than READ: `MPOKE 49152,8192,0,63`.
+- Character shapes, music and tables can be kept in the same way.
+
 ## Editing programs
 
 ### DLET a and DLET a,b
@@ -831,7 +983,7 @@ How it works:
 - **SPOS** (line 160) moves the ball.
 - Line 130 sets the text color to the background color, so that READY. printed after each KCMD is not visible.
 
-There is no FOR loop here, because an error caught by RGOTO ends all active loops.
+There is no FOR loop here, because KCMD, and also an error caught by RGOTO, ends all active loops.
 
 ## Building your own version
 
@@ -866,18 +1018,35 @@ Without parameters it lists all names.
 
 ### From the source
 
-You need the file trik.s and the cc65 package. The table with `defcom` lines at the beginning of trik.s lists all commands and functions. Put a semicolon in front of each one you do not need, but leave the `firstletter` lines. Then assemble and link:
+You need the file trik.s and the cc65 package. The table with `defcom` lines at the beginning of trik.s lists all commands and functions. To assemble the complete version:
 
 ```
 ca65 -mm near -t c64 -o trik.o trik.s
 ld65 -C c64-asm.cfg -S "$0801" trik.o -o trik.prg
 ```
 
+To choose commands, you do not have to change trik.s. Write your selection in a separate file, called a model:
+
+1. Copy the table from trik.s, from the line `begintable` to the line `endtable`, including both, to a new file named model4.inc. Any number can be used instead of 4.
+2. Delete the `defcom` lines of the commands you do not need. Keep all `firstletter` lines, even when no command is left after them.
+3. Put the file in the folder with trik.s, assemble with the number of the model, and link.
+
+The file model3.inc is a ready example. It is the complete version without ASAVE, DO, DEND, DLET, FINT, LABS, LDEF, LPOS, MINT, MTO, NGOSUB, NGOTO, OLIST, PINT, QSQR, RINT, TCLR, TGOSUB, TRETURN, UCMD and WINPUT. The result has 3944 bytes and leaves 35071 bytes for BASIC:
+
+```
+ca65 -l trik.lst -D MODEL=3 -mm near -t c64 -o trik.o trik.s
+ld65 -C c64-asm.cfg -S "$0801" trik.o -o trik.prg
+```
+
+You can keep many models, for example one for games and another for mathematics, and all of them use the same trik.s. The option `-l trik.lst` creates a listing with the addresses, and it can be left out. Without `-D MODEL`, the complete table in trik.s is used.
+
 If you change trik.s, run makeblocks.py and compile select.c again, because the selection programs contain a prepared copy of the code.
 
 ### What to expect
 
 Some routines are shared, and they are included only if some selected command uses them. BASIC programs begin at a multiple of 256 bytes. Removing a small command may therefore give no additional memory until the next one is removed.
+
+BSAVE can be left out too. See "Saving without BSAVE".
 
 ## Appendix A: names
 
@@ -944,7 +1113,7 @@ Addresses are for the complete version.
 | 1024-2023 | Text screen of mode 0 |
 | 2049-7935 | TRIK BASIC |
 | 7936-40959 | BASIC program and variables |
-| 40960-49151 | Array for ZLET and ZVAL, under the BASIC ROM |
+| 40960-49151 | Array for ZLET and ZVAL, or pictures stored by WINPUT, under the BASIC ROM |
 | 49152-52223 | Free: machine language, sprites for modes 1 to 5, music |
 | 52224-53247 | Text screen of modes 1 to 3, or colors of modes 4 and 5 |
 | 53248-57343 | Characters for modes 1 to 3 and GPRINT |
